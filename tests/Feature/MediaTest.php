@@ -5,6 +5,7 @@ use App\Models\Employee;
 use App\Models\Media;
 use App\Models\Module;
 use App\Models\User;
+use App\Services\MediaService;
 use Database\Seeders\RoleAndPermissionSeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -187,4 +188,16 @@ it('blocks employee media if the people module is disabled', function () {
     $this->get(route('admin.media.file', $media))->assertNotFound();
     $this->deleteJson(route('admin.media.destroy', $media))->assertNotFound();
     $this->get(route('admin.media.index'))->assertInertia(fn (Assert $page) => $page->has('media.data', 0));
+});
+
+it('rolls back an image batch without leaving files when dimensions cannot be read', function () {
+    $actor = mediaAdmin();
+    $files = [UploadedFile::fake()->image('valid.jpg'), UploadedFile::fake()->createWithContent('broken.jpg', 'unreadable image')];
+
+    expect(fn () => app(MediaService::class)->upload($files, $actor, null, 'gallery', 'General'))
+        ->toThrow(RuntimeException::class, 'The image dimensions could not be read.');
+
+    $this->assertDatabaseCount('media', 0);
+    $this->assertDatabaseMissing('audit_logs', ['action' => 'media.created']);
+    expect(Storage::disk('local')->allFiles())->toBeEmpty();
 });

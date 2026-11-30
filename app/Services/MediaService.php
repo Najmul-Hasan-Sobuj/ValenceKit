@@ -46,11 +46,16 @@ class MediaService
     /** @return array<string, mixed> */
     private function storeFile(UploadedFile $file): array
     {
+        $dimensions = @getimagesize($file->getPathname());
+        if ($dimensions === false) {
+            throw new RuntimeException('The image dimensions could not be read.');
+        }
+        [$width, $height] = $dimensions;
+
         $path = $file->store('media/'.now()->format('Y/m'), 'local');
         if ($path === false) {
             throw new RuntimeException('The image could not be stored.');
         }
-        [$width, $height] = getimagesize($file->getPathname());
 
         return ['disk' => 'local', 'path' => $path, 'mime_type' => $file->getMimeType(), 'size' => $file->getSize(), 'width' => $width, 'height' => $height];
     }
