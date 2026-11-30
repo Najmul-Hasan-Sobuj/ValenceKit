@@ -48,10 +48,10 @@ class MediaController extends Controller
     {
         $data = $request->validated();
         $actor = $request->user('admin');
-        $owner = ($data['owner_type'] ?? null) === 'employee' ? Employee::findOrFail($data['owner_id']) : null;
+        $owner = ($data['owner_type'] ?? null) === 'employee' ? Employee::findOrFail($request->integer('owner_id')) : null;
         abort_unless($owner || $actor->can('media.view'), 403);
         $this->images->authorizeOwner($actor, $owner, true);
-        $this->images->upload($request->file('files'), $actor, $owner, $data['collection'], $data['folder']);
+        $this->images->upload(array_values($data['files']), $actor, $owner, $data['collection'], $data['folder']);
 
         return back()->with('success', count($data['files']) === 1 ? 'Image uploaded.' : count($data['files']).' images uploaded.');
     }
@@ -71,7 +71,11 @@ class MediaController extends Controller
     public function update(UpdateMediaRequest $request, Media $media): RedirectResponse
     {
         $this->authorizeMutation($request, $media);
-        $this->images->update($media, $request->safe()->only(['name', 'alt', 'folder']), $request->file('file'));
+        $data = ['name' => $request->validated('name'), 'folder' => $request->validated('folder')];
+        if ($request->has('alt')) {
+            $data['alt'] = $request->validated('alt');
+        }
+        $this->images->update($media, $data, $request->file('file'));
 
         return back()->with('success', 'Image updated.');
     }

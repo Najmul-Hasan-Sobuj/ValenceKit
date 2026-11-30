@@ -201,3 +201,14 @@ it('rolls back an image batch without leaving files when dimensions cannot be re
     $this->assertDatabaseMissing('audit_logs', ['action' => 'media.created']);
     expect(Storage::disk('local')->allFiles())->toBeEmpty();
 });
+
+it('preserves omitted alt text and clears explicitly null alt text', function () {
+    $media = Media::factory()->create(['alt' => 'Existing description']);
+    $this->actingAs(mediaAdmin(), 'admin');
+    $data = ['name' => 'Updated name', 'folder' => 'General'];
+
+    $this->patch(route('admin.media.update', $media), $data)->assertSessionHasNoErrors();
+    expect($media->fresh()->alt)->toBe('Existing description');
+    $this->patch(route('admin.media.update', $media), [...$data, 'alt' => null])->assertSessionHasNoErrors();
+    expect($media->fresh()->alt)->toBeNull();
+});

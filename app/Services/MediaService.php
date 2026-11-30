@@ -61,7 +61,7 @@ class MediaService
     }
 
     /** @param list<UploadedFile> $files */
-    public function upload(array $files, Admin $actor, ?Model $owner, string $collection, string $folder): void
+    public function upload(array $files, Admin $actor, ?Employee $owner, string $collection, string $folder): void
     {
         $stored = [];
         try {
