@@ -63,7 +63,7 @@ class HrController extends Controller
         $employees = (clone $query)->with('department:id,name')->orderBy('name')->orderBy('id')->paginate(15)->withQueryString();
         $mediaEnabled = Module::enabled('media');
         if ($mediaEnabled) {
-            $employees->load(['media' => fn ($query) => $query->where('collection', 'avatar')]);
+            $employees->getCollection()->load(['media' => fn ($query) => $query->where('collection', 'avatar')]);
         }
         $leaves = LeaveRequest::whereIn('employee_id', clone $ids)->with(['employee:id,name,employee_code,admin_id,manager_id', 'leaveType:id,name'])
             ->when($filters['status'] ?? null, fn ($q, $v) => $q->where('status', $v))->when(isset($filters['from']), fn ($q) => $q->where('start_date', '<=', $end)->where('end_date', '>=', $start))->latest('id')->paginate(15, ['*'], 'leave_page')->withQueryString();
