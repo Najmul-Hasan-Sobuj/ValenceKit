@@ -16,6 +16,10 @@ class ContactMessage extends Model
         return ['read_at' => 'datetime'];
     }
 
+    /**
+     * @param  Builder<ContactMessage>  $query
+     * @return Builder<ContactMessage>
+     */
     public function scopeUnread(Builder $query): Builder
     {
         return $query->where(function (Builder $query): void {
