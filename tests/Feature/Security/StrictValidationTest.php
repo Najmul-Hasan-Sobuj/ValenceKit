@@ -1,9 +1,9 @@
 <?php
 
-use App\Mcp\Tools\GetCategoriesForModuleTool;
-use App\Mcp\Tools\GetFinancialSummaryTool;
-use App\Mcp\Tools\GetUserRoles;
-use App\Mcp\Tools\RecordTransactionTool;
+use App\Mcp\Tools\Authorization\GetUserRoles;
+use App\Mcp\Tools\Categories\GetCategoriesForModuleTool;
+use App\Mcp\Tools\Finance\GetFinancialSummaryTool;
+use App\Mcp\Tools\Finance\RecordTransactionTool;
 use App\Models\Admin;
 use Illuminate\Validation\ValidationException;
 use Laravel\Mcp\Request as McpRequest;

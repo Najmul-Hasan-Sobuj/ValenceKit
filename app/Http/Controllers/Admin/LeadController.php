@@ -3,17 +3,17 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\Lead\BulkDeleteLeadRequest;
+use App\Http\Requests\Admin\Lead\StoreLeadRequest;
+use App\Http\Requests\Admin\Lead\UpdateLeadRequest;
 use App\Http\Resources\Admin\LeadResource;
 use App\Models\Admin;
 use App\Models\Lead;
-use App\Services\AuditLogService;
 use App\Services\ExportService;
-use App\Services\WorkflowNotifier;
+use App\Services\LeadService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -39,6 +39,26 @@ class LeadController extends Controller
         ]);
     }
 
+    public function store(StoreLeadRequest $request, LeadService $leads): RedirectResponse
+    {
+        $leads->create($request->validated(), $request->user('admin'));
+
+        return back()->with('success', 'Lead created.');
+    }
+
+    public function bulkDestroy(BulkDeleteLeadRequest $request, LeadService $leads): RedirectResponse
+    {
+        DB::transaction(function () use ($request, $leads): void {
+            $records = Lead::query()->whereIn('id', $request->validated('ids'))->orderBy('id')->lockForUpdate()->get();
+            abort_unless($records->count() === count($request->validated('ids')), 422, 'Some selected leads no longer exist. Refresh and try again.');
+            foreach ($records as $lead) {
+                $leads->delete($lead, $request->user('admin'));
+            }
+        });
+
+        return back()->with('success', 'Selected leads deleted.');
+    }
+
     public function export(Request $request, ExportService $export): StreamedResponse
     {
         abort_unless($request->user('admin')->can('leads.export'), 403);
@@ -46,48 +66,19 @@ class LeadController extends Controller
         return $export->exportCsv(Lead::query()->orderBy('id'), 'leads.csv', $export->leadColumns());
     }
 
-    public function destroy(Request $request, Lead $lead, AuditLogService $audit): RedirectResponse
+    public function destroy(Request $request, Lead $lead, LeadService $leads): RedirectResponse
     {
         abort_unless($request->user('admin')->can('leads.delete'), 403);
-        DB::transaction(function () use ($lead, $audit, $request): void {
-            $before = $lead->auditLogValues();
-            $lead->delete();
-            $audit->deleted('lead.deleted', $lead, $before, actor: $request->user('admin'));
-        });
+        $leads->delete($lead, $request->user('admin'));
 
         return back()->with('success', 'Lead deleted.');
     }
 
-    public function update(Request $request, Lead $lead, AuditLogService $audit): RedirectResponse
+    public function update(UpdateLeadRequest $request, Lead $lead, LeadService $leads): RedirectResponse
     {
-        abort_unless($request->user('admin')->can('leads.manage'), 403);
-        $data = $request->validate([
-            'assigned_to' => ['nullable', 'integer', Rule::exists('admins', 'id')->where('is_active', true)],
-            'stage' => ['required', Rule::in(['new', 'contacted', 'qualified', 'won', 'lost'])],
-            'next_follow_up_at' => ['nullable', 'date'],
-        ]);
-        $assignee = empty($data['assigned_to']) ? null : Admin::whereKey($data['assigned_to'])->first();
-        if ($assignee && ! $assignee->can('leads.view')) {
-            throw ValidationException::withMessages(['assigned_to' => 'Choose an active account with leads access.']);
-        }
-        if (in_array($data['stage'], ['won', 'lost'], true)) {
-            $data['next_follow_up_at'] = null;
-        }
-        DB::transaction(function () use ($request, $lead, $audit, $data, $assignee): void {
-            $lead = Lead::lockForUpdate()->findOrFail($lead->id);
-            $before = $lead->auditLogValues();
-            $previousOwner = $lead->assigned_to;
-            $lead->fill($data);
-            if ($lead->isDirty(['next_follow_up_at', 'assigned_to', 'stage'])) {
-                $lead->follow_up_notified_at = null;
-            }
-            $lead->save();
-            $audit->updated('lead.updated', $lead, $before, actor: $request->user('admin'));
-            if ($assignee && $previousOwner !== $assignee->id) {
-                app(WorkflowNotifier::class)->account($assignee, 'leads.view', 'Lead assigned', $lead->name.' was assigned to you.', 'admin.leads.index', ['search' => $lead->name]);
-            }
-        });
+        $data = $request->validated();
+        $leads->update($lead, $data, $request->user('admin'));
 
-        return back()->with('success', 'Lead workflow updated.');
+        return back()->with('success', 'Lead updated.');
     }
 }

@@ -106,6 +106,8 @@ Route::prefix(config('admin.alias'))
                 Route::controller(LeadController::class)->group(function () {
                     Route::get('/', 'index')->name('index');
                     Route::get('export', 'export')->name('export');
+                    Route::post('/', 'store')->name('store');
+                    Route::post('bulk-delete', 'bulkDestroy')->name('bulk-destroy');
                     Route::patch('{lead}', 'update')->name('update');
                     Route::delete('{lead}', 'destroy')->name('destroy');
                 });

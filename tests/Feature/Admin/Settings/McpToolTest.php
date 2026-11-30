@@ -1,8 +1,10 @@
 <?php
 
+use App\Mcp\Tools\Leads\CreateLead;
 use App\Models\Admin;
 use App\Models\McpTool;
 use App\Models\McpUsageLog;
+use App\Services\McpToolSyncService;
 use Database\Seeders\RoleAndPermissionSeeder;
 use Illuminate\Support\Facades\Cache;
 
@@ -99,7 +101,7 @@ it('can create a passport mcp personal access token', function () {
         ]);
 
     $response->assertRedirect();
-    $response->assertSessionHas('flash.token');
+    $response->assertInertiaFlash('mcpToken');
 
     $this->assertDatabaseHas('oauth_access_tokens', [
         'name' => 'Agent CLI Token',
@@ -122,4 +124,60 @@ it('can revoke an existing passport mcp token', function () {
     $this->assertDatabaseMissing('oauth_access_tokens', [
         'id' => $tokenId,
     ]);
+});
+
+it('lists and counts only unexpired MCP tokens owned by the admin', function () {
+    $this->createPersonalAccessClient();
+    $this->superAdmin->createToken('MCP active', ['mcp:use']);
+    $this->superAdmin->createToken('Lead importer', ['leads:import']);
+    $expired = $this->superAdmin->createToken('MCP expired', ['mcp:use']);
+    $expired->token->update(['expires_at' => now()->subMinute()]);
+    $revoked = $this->superAdmin->createToken('MCP revoked', ['mcp:access']);
+    $revoked->token->revoke();
+
+    $this->actingAs($this->superAdmin, 'admin')->get(route('admin.mcp.edit'))->assertOk()
+        ->assertInertia(fn ($page) => $page->has('tokens', 1)->where('tokens.0.name', 'MCP active')
+            ->where('stats.activeTokensCount', 1));
+});
+
+it('does not revoke lead import tokens through MCP settings', function () {
+    $this->createPersonalAccessClient();
+    $token = $this->superAdmin->createToken('Lead importer', ['leads:import'])->token;
+    $this->actingAs($this->superAdmin, 'admin')->delete(route('admin.mcp.tokens.destroy', ['tokenId' => $token->id]))->assertNotFound();
+    expect($token->fresh()->revoked)->toBeFalse();
+});
+
+it('syncs lead tools into settings and keeps disabled tools disabled', function () {
+    $this->actingAs($this->superAdmin, 'admin')->post(route('admin.mcp.tools.sync'))->assertRedirect();
+    $tool = McpTool::where('class_name', CreateLead::class)->firstOrFail();
+    $this->patch(route('admin.mcp.tools.update', $tool), ['is_active' => false])->assertRedirect();
+    $this->post(route('admin.mcp.tools.sync'))->assertRedirect();
+    $this->get(route('admin.mcp.edit'))->assertOk()->assertInertia(fn ($page) => $page->has('mcpTools', 9));
+    expect($tool->refresh()->is_active)->toBeFalse()->and($tool->required_scope)->toBe('mcp:leads.create');
+});
+
+it('prevents viewers from creating tokens or synchronizing the registry', function () {
+    $viewer = Admin::factory()->create();
+    $viewer->givePermissionTo('settings.mcp.view');
+    $this->actingAs($viewer, 'admin')->post(route('admin.mcp.tokens.store'), ['name' => 'Denied'])->assertForbidden();
+    $this->post(route('admin.mcp.tools.sync'))->assertForbidden();
+    $this->assertDatabaseMissing('oauth_access_tokens', ['name' => 'Denied']);
+});
+
+it('delivers a new token through one time Inertia flash rather than history props', function () {
+    $this->createPersonalAccessClient();
+    $this->actingAs($this->superAdmin, 'admin')->post(route('admin.mcp.tokens.store'), ['name' => 'One time token'])
+        ->assertRedirect()->assertInertiaFlash('mcpToken');
+    $first = $this->withHeaders(['X-Inertia' => 'true', 'X-Inertia-Version' => Inertia\Inertia::getVersion()])->get(route('admin.mcp.edit'))->assertOk();
+    expect($first->json('flash.mcpToken'))->toBeString();
+    expect(data_get($first->json(), 'props.flash.token'))->toBeNull();
+    $this->get(route('admin.mcp.edit'))->assertOk()->assertJsonMissingPath('flash.mcpToken');
+});
+
+it('preserves registry identity disabled state and settings when tools move into module folders', function () {
+    $legacy = McpTool::create(['name' => 'CreateLead', 'class_name' => 'App\Mcp\Tools\CreateLead', 'is_active' => false, 'settings' => ['note' => 'Keep existing settings']]);
+    app(McpToolSyncService::class)->sync();
+    expect($legacy->refresh()->class_name)->toBe(CreateLead::class)
+        ->and($legacy->is_active)->toBeFalse()->and($legacy->settings)->toBe(['note' => 'Keep existing settings']);
+    expect(McpTool::where('name', 'CreateLead')->count())->toBe(1);
 });

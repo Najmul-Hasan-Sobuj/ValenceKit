@@ -2,6 +2,7 @@
 
 use App\Models\Admin;
 use App\Models\Lead;
+use App\Models\Module;
 use App\Models\User;
 use Database\Seeders\RoleAndPermissionSeeder;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -99,4 +100,78 @@ it('exports safe CSV and audits deletion', function () {
     $this->delete(route('admin.leads.destroy', $lead))->assertRedirect();
     $this->assertModelMissing($lead);
     $this->assertDatabaseHas('audit_logs', ['action' => 'lead.deleted']);
+});
+
+it('creates manual leads through the admin form and audits the actor', function () {
+    $this->admin->givePermissionTo('leads.create');
+    $this->actingAs($this->admin, 'admin')->post(route('admin.leads.store'), [
+        'name' => 'Manual Customer', 'email' => 'manual@example.test', 'phone' => '01234',
+        'source' => 'google_maps', 'source_id' => 'injected',
+    ])->assertRedirect()->assertSessionHas('success', 'Lead created.');
+    $this->assertDatabaseHas('leads', ['name' => 'Manual Customer', 'source' => 'manual', 'email' => 'manual@example.test']);
+    $this->assertDatabaseMissing('leads', ['source_id' => 'injected']);
+    $this->assertDatabaseHas('audit_logs', ['action' => 'lead.created', 'actor_id' => $this->admin->id]);
+});
+
+it('updates contact information without changing imported source identifiers', function () {
+    $this->admin->givePermissionTo('leads.manage');
+    $lead = Lead::factory()->create(['source' => 'google_maps', 'source_id' => 'original', 'phone' => '01234']);
+    $this->actingAs($this->admin, 'admin')->patch(route('admin.leads.update', $lead), [
+        'name' => 'Edited Customer', 'email' => 'edited@example.test', 'stage' => 'qualified',
+        'source' => 'manual', 'source_id' => 'injected',
+    ])->assertRedirect()->assertSessionHas('success', 'Lead updated.');
+    $this->assertDatabaseHas('leads', ['id' => $lead->id, 'name' => 'Edited Customer', 'email' => 'edited@example.test', 'phone' => '01234', 'stage' => 'qualified', 'source_id' => 'original']);
+    $this->assertDatabaseHas('audit_logs', ['action' => 'lead.updated', 'subject_id' => $lead->id]);
+});
+
+it('requires separate permissions for manual create edit and bulk delete', function () {
+    $admin = Admin::factory()->create();
+    $admin->givePermissionTo('leads.view');
+    $lead = Lead::factory()->create();
+    $this->actingAs($admin, 'admin')->post(route('admin.leads.store'), ['name' => 'Denied'])->assertForbidden();
+    $this->patch(route('admin.leads.update', $lead), ['name' => 'Denied', 'stage' => 'new'])->assertForbidden();
+    $this->post(route('admin.leads.bulk-destroy'), ['ids' => [$lead->id]])->assertForbidden();
+    $this->assertModelExists($lead);
+    $this->assertDatabaseMissing('leads', ['name' => 'Denied']);
+});
+
+it('deletes only selected leads and audits every deletion', function () {
+    $selected = Lead::factory()->count(2)->create();
+    $untouched = Lead::factory()->create();
+    $this->actingAs($this->admin, 'admin')->post(route('admin.leads.bulk-destroy'), ['ids' => $selected->modelKeys()])
+        ->assertRedirect()->assertSessionHas('success', 'Selected leads deleted.');
+    foreach ($selected as $lead) {
+        $this->assertModelMissing($lead);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'lead.deleted', 'subject_id' => $lead->id, 'actor_id' => $this->admin->id]);
+    }
+    $this->assertModelExists($untouched);
+});
+
+it('rejects invalid bulk selections without deleting valid records', function (string $condition) {
+    $lead = Lead::factory()->create();
+    $ids = match ($condition) {
+        'empty' => [], 'missing' => [$lead->id, $lead->id + 100],
+        'duplicate' => [$lead->id, $lead->id], 'too many' => range(1, 101),
+    };
+    $this->actingAs($this->admin, 'admin')->post(route('admin.leads.bulk-destroy'), ['ids' => $ids])->assertSessionHasErrors();
+    $this->assertModelExists($lead);
+    $this->assertDatabaseMissing('audit_logs', ['action' => 'lead.deleted']);
+})->with(['empty', 'missing', 'duplicate', 'too many']);
+
+it('validates contact data for manual create and edit', function () {
+    $this->admin->givePermissionTo(['leads.create', 'leads.manage']);
+    $this->actingAs($this->admin, 'admin')->post(route('admin.leads.store'), [
+        'name' => '', 'email' => 'invalid', 'website' => 'javascript:alert(1)',
+    ])->assertSessionHasErrors(['name', 'email', 'website']);
+    $this->assertDatabaseCount('leads', 0);
+    $lead = Lead::factory()->create();
+    $this->patch(route('admin.leads.update', $lead), ['name' => '', 'stage' => 'invalid'])->assertSessionHasErrors(['name', 'stage']);
+});
+
+it('blocks new lead entry points while the module is disabled', function () {
+    Module::create(['key' => 'leads', 'enabled' => false]);
+    $this->admin->givePermissionTo('leads.create');
+    $this->actingAs($this->admin, 'admin')->post(route('admin.leads.store'), ['name' => 'Blocked'])->assertNotFound();
+    $this->post(route('admin.leads.bulk-destroy'), ['ids' => [1]])->assertNotFound();
+    $this->assertDatabaseCount('leads', 0);
 });

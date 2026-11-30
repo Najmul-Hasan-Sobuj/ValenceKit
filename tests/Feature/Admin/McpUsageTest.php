@@ -82,7 +82,7 @@ it('gracefully falls back to default date range when invalid dates are provided'
         );
 });
 
-it('lists all individual mcp request invocations without collapsing same-client calls', function () {
+it('keeps different endpoints separate for the same client', function () {
     $ip = '192.168.1.100';
     $token = 'test-client-token';
 
@@ -162,4 +162,82 @@ it('can filter mcp usage logs by search query across ip, endpoint, and token', f
             ->has('logs.data', 1)
             ->where('logs.data.0.token_used', 'special-alpha-token')
         );
+});
+
+it('distinguishes method and tool calls on the same MCP endpoint and searches tool names', function () {
+    McpUsageLog::create(['token_used' => 'passport_token', 'endpoint' => '/mcp/valencekit', 'rpc_method' => 'tools/call', 'tool_name' => 'create-lead', 'admin_id' => $this->superAdmin->id, 'ip_address' => '127.0.0.1']);
+    McpUsageLog::create(['token_used' => 'passport_token', 'endpoint' => '/mcp/valencekit', 'rpc_method' => 'tools/list', 'admin_id' => $this->superAdmin->id, 'ip_address' => '127.0.0.1']);
+    $this->actingAs($this->superAdmin, 'admin')->get(route('admin.mcp.usage.index', ['search' => 'create-lead']))
+        ->assertOk()->assertInertia(fn ($page) => $page->has('logs.data', 1)->where('logs.data.0.rpc_method', 'tools/call')->where('logs.data.0.tool_name', 'create-lead'));
+    $this->get(route('admin.mcp.usage.index', ['search' => 'tools/list']))->assertOk()
+        ->assertInertia(fn ($page) => $page->has('logs.data', 1)->where('logs.data.0.rpc_method', 'tools/list'));
+});
+
+it('applies the same tool filter to the table chart and statistics', function () {
+    McpUsageLog::create(['token_used' => 'passport_token', 'endpoint' => '/mcp/valencekit', 'rpc_method' => 'tools/call', 'tool_name' => 'create-lead', 'ip_address' => '127.0.0.1']);
+    McpUsageLog::create(['token_used' => 'passport_token', 'endpoint' => '/mcp/valencekit', 'rpc_method' => 'tools/call', 'tool_name' => 'list-leads', 'ip_address' => '127.0.0.2']);
+    $this->actingAs($this->superAdmin, 'admin')->get(route('admin.mcp.usage.index', ['search' => 'create-lead', 'from' => today()->toDateString(), 'to' => today()->toDateString()]))
+        ->assertOk()->assertInertia(fn ($page) => $page->has('logs.data', 1)->where('activityChart.0.requests', 1)
+        ->where('stats.totalRequests', 1)->where('stats.uniqueClients', 1)->where('stats.todayRequests', 1));
+});
+
+it('shows identical activity once with its latest time and request metadata', function () {
+    $this->travelTo(now()->startOfDay()->addHours(12));
+    $attributes = [
+        'admin_id' => $this->superAdmin->id, 'token_used' => 'passport_token',
+        'rpc_method' => 'tools/call', 'tool_name' => 'list-leads', 'endpoint' => '/mcp/valencekit',
+        'response_status' => 200, 'ip_address' => '127.0.0.1',
+    ];
+    McpUsageLog::create([...$attributes, 'duration_ms' => 10])->forceFill(['created_at' => now()->subMinutes(10)])->save();
+    $latest = McpUsageLog::create([...$attributes, 'duration_ms' => 14, 'request_id' => '719585bf-81f3-465e-9c16-e12523344348']);
+    $latest->forceFill(['created_at' => now()->subMinute()])->save();
+    $this->actingAs($this->superAdmin, 'admin')->get(route('admin.mcp.usage.index'))->assertOk()
+        ->assertInertia(fn ($page) => $page->has('logs.data', 1)->where('logs.total', 1)
+            ->where('logs.data.0.id', $latest->id)->where('logs.data.0.created_at', $latest->created_at->toISOString())
+            ->where('logs.data.0.duration_ms', 14)->where('logs.data.0.request_id', $latest->request_id)
+            ->where('stats.totalRequests', 2)->where('stats.todayRequests', 2));
+});
+
+it('does not combine different users tokens methods tools results ips or endpoints', function (array $change) {
+    $attributes = [
+        'admin_id' => $this->superAdmin->id, 'token_used' => 'passport_token',
+        'rpc_method' => 'tools/call', 'tool_name' => 'list-leads', 'endpoint' => '/mcp/valencekit',
+        'response_status' => 200, 'ip_address' => '127.0.0.1',
+    ];
+    McpUsageLog::create($attributes);
+    McpUsageLog::create([...$attributes, ...$change]);
+    $this->actingAs($this->superAdmin, 'admin')->get(route('admin.mcp.usage.index'))->assertOk()
+        ->assertInertia(fn ($page) => $page->has('logs.data', 2)->where('logs.total', 2));
+})->with([
+    'actor' => [['admin_id' => null]],
+    'token' => [['token_used' => 'oauth_token']],
+    'method' => [['rpc_method' => 'tools/list']],
+    'tool' => [['tool_name' => 'get-lead']],
+    'result' => [['response_status' => 400]],
+    'IP' => [['ip_address' => '127.0.0.2']],
+    'endpoint' => [['endpoint' => '/mcp/other']],
+]);
+
+it('groups before paginating so duplicate requests do not consume table rows', function () {
+    foreach (range(1, 25) as $number) {
+        foreach (range(1, 2) as $request) {
+            McpUsageLog::create([
+                'token_used' => 'passport_token', 'endpoint' => '/mcp/valencekit',
+                'rpc_method' => 'tools/call', 'tool_name' => 'tool-'.$number, 'response_status' => 200,
+                'ip_address' => '127.0.0.1',
+            ]);
+        }
+    }
+    $this->actingAs($this->superAdmin, 'admin')->get(route('admin.mcp.usage.index', ['page' => 2]))->assertOk()
+        ->assertInertia(fn ($page) => $page->has('logs.data', 5)->where('logs.total', 25)->where('stats.totalRequests', 50));
+});
+
+it('chooses the latest matching activity within the selected date range', function () {
+    $this->travelTo(now()->startOfDay()->addHours(12));
+    $attributes = ['token_used' => 'passport_token', 'endpoint' => '/mcp/valencekit', 'tool_name' => 'list-leads', 'rpc_method' => 'tools/call', 'response_status' => 200, 'ip_address' => '127.0.0.1'];
+    $yesterday = McpUsageLog::create($attributes);
+    $yesterday->forceFill(['created_at' => now()->subDay()])->save();
+    McpUsageLog::create($attributes);
+    $this->actingAs($this->superAdmin, 'admin')->get(route('admin.mcp.usage.index', ['from' => now()->subDay()->toDateString(), 'to' => now()->subDay()->toDateString()]))->assertOk()
+        ->assertInertia(fn ($page) => $page->has('logs.data', 1)->where('logs.data.0.id', $yesterday->id)->where('stats.totalRequests', 1));
 });

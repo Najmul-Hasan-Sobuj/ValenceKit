@@ -70,6 +70,10 @@ return [
     ],
 
     'scopes' => [
+        'mcp:leads.read' => 'Search and read leads',
+        'mcp:leads.create' => 'Create leads',
+        'mcp:leads.update' => 'Update lead information and workflow',
+        'mcp:leads.delete' => 'Delete leads',
         'mcp:tools.read' => 'View enabled MCP tools',
         'mcp:finance.read' => 'Read finance summaries and categories',
         'mcp:finance.write' => 'Create finance transactions',

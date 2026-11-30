@@ -1,7 +1,7 @@
 <?php
 
-use App\Mcp\Tools\GetFinancialSummaryTool;
-use App\Mcp\Tools\RecordTransactionTool;
+use App\Mcp\Tools\Finance\GetFinancialSummaryTool;
+use App\Mcp\Tools\Finance\RecordTransactionTool;
 use App\Models\Admin;
 use App\Models\Category;
 use App\Models\FinanceTransaction;

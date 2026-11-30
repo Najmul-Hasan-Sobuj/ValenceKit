@@ -24,7 +24,7 @@ class McpTokenMiddleware
         $actor = rescue(static fn () => auth('mcp')->user(), null, false);
         $token = $actor?->currentAccessToken();
 
-        if (! $actor instanceof Admin || ! $actor->is_active || ! $token || (! $token->can('mcp:use') && ! $token->can('mcp:access'))) {
+        if (! $actor instanceof Admin || ! $actor->is_active || ! $token || (($token instanceof AccessToken || $token instanceof Token) && $token->expires_at?->isPast()) || (! $token->can('mcp:use') && ! $token->can('mcp:access'))) {
             abort(401, 'Unauthorized MCP Access');
         }
 
@@ -43,6 +43,8 @@ class McpTokenMiddleware
                 'initialize', 'ping', 'tools/list', 'tools/call', 'resources/list',
                 'resources/read', 'prompts/list', 'prompts/get', 'notifications/initialized',
             ], true) ? $request->input('method') : null,
+            'tool_name' => $request->input('method') === 'tools/call' && is_string($request->input('params.name')) && mb_strlen($request->input('params.name')) <= 255
+                ? $request->input('params.name') : null,
             'auth_method' => $authMethod,
             'oauth_client_id' => $clientId,
             'scopes' => $this->scopes($token),

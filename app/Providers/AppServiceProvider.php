@@ -160,7 +160,7 @@ class AppServiceProvider extends ServiceProvider
     protected function isMcpWriteRequest(Request $request): bool
     {
         return $request->input('method') === 'tools/call'
-            && $request->input('params.name') === 'record-transaction-tool';
+            && in_array($request->input('params.name'), ['record-transaction-tool', 'create-lead', 'update-lead', 'delete-lead'], true);
     }
 
     /**

@@ -1,7 +1,8 @@
 <?php
 
-namespace App\Mcp\Tools;
+namespace App\Mcp\Tools\Categories;
 
+use App\Mcp\Tools\BaseDbTool;
 use App\Models\Category;
 use App\Models\Module;
 use Illuminate\Contracts\JsonSchema\JsonSchema;

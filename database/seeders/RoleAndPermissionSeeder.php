@@ -71,6 +71,7 @@ class RoleAndPermissionSeeder extends Seeder
             'hr.export' => 'Export scoped attendance reports',
         ],
         'Lead Management' => [
+            'leads.create' => 'Create business leads',
             'leads.manage' => 'Assign leads and manage follow-ups',
             'leads.view' => 'Browse collected business leads',
             'leads.import' => 'Manage personal webhook tokens and import leads',

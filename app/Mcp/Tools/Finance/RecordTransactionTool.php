@@ -1,7 +1,8 @@
 <?php
 
-namespace App\Mcp\Tools;
+namespace App\Mcp\Tools\Finance;
 
+use App\Mcp\Tools\BaseDbTool;
 use App\Models\Admin;
 use App\Services\AuditLogService;
 use App\Services\FinanceService;

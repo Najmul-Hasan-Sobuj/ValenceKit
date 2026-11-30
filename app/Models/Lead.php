@@ -25,6 +25,6 @@ class Lead extends Model
     /** @return array<string, mixed> */
     public function auditLogValues(): array
     {
-        return $this->only(['name', 'source', 'source_id', 'assigned_to', 'stage', 'next_follow_up_at']);
+        return $this->only(['name', 'source', 'source_id', 'phone', 'email', 'address', 'website', 'maps_url', 'category', 'rating', 'review_count', 'query', 'details', 'assigned_to', 'stage', 'next_follow_up_at']);
     }
 }

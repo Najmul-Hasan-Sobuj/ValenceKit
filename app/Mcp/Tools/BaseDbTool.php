@@ -49,6 +49,10 @@ abstract class BaseDbTool extends Tool
     protected function permissionFor(string $scope): string
     {
         return match ($scope) {
+            'mcp:leads.read' => 'leads.view',
+            'mcp:leads.create' => 'leads.create',
+            'mcp:leads.update' => 'leads.manage',
+            'mcp:leads.delete' => 'leads.delete',
             'mcp:finance.read' => 'finance.view',
             'mcp:finance.write' => 'finance.create',
             'mcp:users.read' => 'users.view',

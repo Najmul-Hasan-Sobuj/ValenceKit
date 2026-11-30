@@ -1,7 +1,8 @@
 <?php
 
-namespace App\Mcp\Tools;
+namespace App\Mcp\Tools\Finance;
 
+use App\Mcp\Tools\BaseDbTool;
 use App\Services\FinanceService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\JsonSchema\Types\Type;

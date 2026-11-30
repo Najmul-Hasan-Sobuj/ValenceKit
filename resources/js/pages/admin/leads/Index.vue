@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { Head, router, useHttp, useForm } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { watchDebounced } from '@vueuse/core';
 import { toast } from 'vue-sonner';
 import {
     Building2,
+    Plus,
+    Pencil,
     CalendarDays,
     ChevronDown,
     ChevronUp,
@@ -23,6 +25,8 @@ import {
 } from '@lucide/vue';
 import { decodePaginationLabel } from '@/lib/decodePaginationLabel';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import LeadDrawer from './LeadDrawer.vue';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
@@ -63,6 +67,7 @@ import {
     destroy,
     exportMethod,
     update,
+    bulkDestroy,
 } from '@/actions/App/Http/Controllers/Admin/LeadController';
 import {
     store as storeToken,
@@ -71,6 +76,7 @@ import {
 
 type Lead = {
     id: number;
+    source: string;
     assigned_to: number | null;
     stage: string;
     next_follow_up_at: string | null;
@@ -118,6 +124,58 @@ const { can } = usePermissions();
 const search = ref(props.filters.search);
 const connectionOpen = ref(false);
 const selected = ref<Lead | null>(null);
+const formOpen = ref(false);
+const editingLead = ref<Lead | null>(null);
+const selectedIds = ref<number[]>([]);
+const bulkDeleteOpen = ref(false);
+const allSelected = computed(
+    () =>
+        props.leads.data.length > 0 &&
+        props.leads.data.every((lead) => selectedIds.value.includes(lead.id)),
+);
+watch(
+    () => props.leads.data,
+    () => {
+        selectedIds.value = [];
+    },
+);
+function openLeadForm(lead: Lead | null = null): void {
+    editingLead.value = lead;
+    formOpen.value = true;
+}
+function selectLead(id: number, checked: boolean | 'indeterminate'): void {
+    selectedIds.value =
+        checked === true
+            ? [...selectedIds.value.filter((value) => value !== id), id]
+            : selectedIds.value.filter((value) => value !== id);
+}
+function selectPage(checked: boolean | 'indeterminate'): void {
+    selectedIds.value =
+        checked === true ? props.leads.data.map((lead) => lead.id) : [];
+}
+function deleteSelected(): void {
+    if (processing.value || !selectedIds.value.length) return;
+    processing.value = true;
+    router.post(
+        bulkDestroy.url(),
+        { ids: selectedIds.value },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                bulkDeleteOpen.value = false;
+                selectedIds.value = [];
+                selected.value = null;
+            },
+            onError: () =>
+                toast.error(
+                    'Could not delete the selection. Refresh and try again.',
+                ),
+            onFinish: () => {
+                processing.value = false;
+            },
+        },
+    );
+}
 const workflow = useForm({
     assigned_to: '',
     stage: 'new',
@@ -346,11 +404,14 @@ function revokeToken() {
             <div>
                 <h1 class="text-2xl font-semibold tracking-tight">Leads</h1>
                 <p class="text-sm text-muted-foreground">
-                    Business contacts collected with Valence Scout. Shared with
+                    Manual and imported business contacts. Shared with
                     authorized teammates.
                 </p>
             </div>
-            <div class="flex gap-2">
+            <div class="flex flex-wrap gap-2">
+                <Button v-if="can('leads.create')" @click="openLeadForm()"
+                    ><Plus class="size-4" />Create lead</Button
+                >
                 <Button v-if="can('leads.export')" variant="outline" as-child
                     ><a :href="exportMethod.url()">Export CSV</a></Button
                 ><Button
@@ -378,11 +439,35 @@ function revokeToken() {
             <p class="text-sm text-muted-foreground">
                 {{ leads.meta.total }} total leads
             </p>
+            <Button
+                v-if="can('leads.delete') && selectedIds.length"
+                variant="destructive"
+                size="sm"
+                class="sm:ml-auto"
+                :disabled="processing"
+                @click="bulkDeleteOpen = true"
+                ><Trash2 class="size-4" />Delete selected ({{
+                    selectedIds.length
+                }})</Button
+            >
         </div>
         <div class="overflow-x-auto rounded-xl border bg-card">
             <Table class="min-w-[760px]">
                 <TableHeader>
                     <TableRow>
+                        <TableHead v-if="can('leads.delete')" class="w-10 pl-4"
+                            ><Checkbox
+                                aria-label="Select all leads on this page"
+                                :model-value="
+                                    allSelected
+                                        ? true
+                                        : selectedIds.length
+                                          ? 'indeterminate'
+                                          : false
+                                "
+                                :disabled="processing"
+                                @update:model-value="selectPage"
+                        /></TableHead>
                         <TableHead class="w-12" />
                         <TableHead>Business</TableHead>
                         <TableHead>Contact</TableHead>
@@ -402,6 +487,18 @@ function revokeToken() {
                                     : undefined
                             "
                         >
+                            <TableCell
+                                v-if="can('leads.delete')"
+                                class="pl-4 align-top"
+                                @click.stop
+                                ><Checkbox
+                                    :aria-label="'Select ' + lead.name"
+                                    :model-value="selectedIds.includes(lead.id)"
+                                    :disabled="processing"
+                                    @update:model-value="
+                                        (value) => selectLead(lead.id, value)
+                                    "
+                            /></TableCell>
                             <TableCell class="align-top">
                                 <Button
                                     variant="ghost"
@@ -516,6 +613,13 @@ function revokeToken() {
                                             />
                                             <span>View</span>
                                         </DropdownMenuItem>
+                                        <DropdownMenuItem
+                                            v-if="can('leads.manage')"
+                                            @click="openLeadForm(lead)"
+                                            ><Pencil
+                                                class="size-4"
+                                            />Edit</DropdownMenuItem
+                                        >
                                         <DropdownMenuSeparator
                                             v-if="can('leads.delete')"
                                         />
@@ -537,7 +641,7 @@ function revokeToken() {
                             class="bg-muted/20 hover:bg-muted/20"
                         >
                             <TableCell
-                                :colspan="6"
+                                :colspan="can('leads.delete') ? 7 : 6"
                                 class="p-0 whitespace-normal"
                             >
                                 <div
@@ -636,7 +740,7 @@ function revokeToken() {
                     </template>
                     <TableRow v-if="!leads.data.length">
                         <TableCell
-                            :colspan="6"
+                            :colspan="can('leads.delete') ? 7 : 6"
                             class="h-32 text-center text-muted-foreground"
                         >
                             {{
@@ -684,6 +788,37 @@ function revokeToken() {
                 </Button>
             </div>
         </div>
+        <LeadDrawer v-model:open="formOpen" :lead="editingLead" />
+        <AlertDialog
+            :open="bulkDeleteOpen"
+            @update:open="if (!processing) bulkDeleteOpen = $event;"
+        >
+            <AlertDialogContent class="sm:max-w-md">
+                <AlertDialogHeader>
+                    <AlertDialogTitle
+                        >Delete {{ selectedIds.length }} selected
+                        leads?</AlertDialogTitle
+                    >
+                    <AlertDialogDescription
+                        >Only the selected leads will be permanently removed.
+                        This cannot be undone.</AlertDialogDescription
+                    >
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogCancel :disabled="processing"
+                        >Cancel</AlertDialogCancel
+                    >
+                    <Button
+                        variant="destructive"
+                        :disabled="processing"
+                        @click="deleteSelected"
+                        >{{
+                            processing ? 'Deleting…' : 'Delete selected'
+                        }}</Button
+                    >
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
         <Drawer
             :open="connectionOpen"
             @update:open="

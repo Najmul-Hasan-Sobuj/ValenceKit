@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\McpTool;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -23,7 +24,7 @@ class McpToolSyncService
         $files = File::allFiles($toolsPath);
 
         foreach ($files as $file) {
-            $className = 'App\\Mcp\\Tools\\'.$file->getFilenameWithoutExtension();
+            $className = 'App\\Mcp\\Tools\\'.str_replace(['/', '.php'], ['\\', ''], $file->getRelativePathname());
 
             if (! class_exists($className)) {
                 continue;
@@ -39,9 +40,10 @@ class McpToolSyncService
             $name = $this->getToolName($reflection);
             $description = $this->getToolDescription($reflection);
 
-            $tool = McpTool::firstOrNew(['class_name' => $className]);
+            $tool = McpTool::firstOrNew(['name' => $name]);
             $tool->fill([
                 'name' => $name,
+                'class_name' => $className,
                 'description' => $description,
                 'slug' => Str::kebab($reflection->getShortName()),
                 'version' => '1.0.0',
@@ -54,6 +56,8 @@ class McpToolSyncService
 
             $tool->save();
         }
+
+        Cache::forget('active_mcp_tools');
     }
 
     /**
@@ -86,6 +90,10 @@ class McpToolSyncService
     private function requiredScope(string $shortName): string
     {
         return match ($shortName) {
+            'ListLeads', 'GetLead' => 'mcp:leads.read',
+            'CreateLead' => 'mcp:leads.create',
+            'UpdateLead' => 'mcp:leads.update',
+            'DeleteLead' => 'mcp:leads.delete',
             'RecordTransactionTool' => 'mcp:finance.write',
             'GetFinancialSummaryTool' => 'mcp:finance.read',
             'GetUserRoles' => 'mcp:users.read',

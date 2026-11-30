@@ -1,8 +1,8 @@
 <?php
 
-use App\Mcp\Tools\GetCategoriesForModuleTool;
-use App\Mcp\Tools\GetFinancialSummaryTool;
-use App\Mcp\Tools\RecordTransactionTool;
+use App\Mcp\Tools\Categories\GetCategoriesForModuleTool;
+use App\Mcp\Tools\Finance\GetFinancialSummaryTool;
+use App\Mcp\Tools\Finance\RecordTransactionTool;
 use App\Models\Admin;
 use App\Models\McpTool;
 use App\Models\Module;
@@ -162,7 +162,7 @@ it('lists tool schemas and records the client type for a bearer token', function
         ->assertOk();
 
     $tools = collect($response->json('result.tools'))->keyBy('name');
-    expect($tools)->toHaveCount(4);
+    expect($tools)->toHaveCount(9);
     expect(data_get($tools['get-user-roles'], 'inputSchema.properties.email.maxLength'))->toBe(255)
         ->and(data_get($tools['get-categories-for-module-tool'], 'inputSchema.properties.module.maxLength'))->toBe(50)
         ->and(data_get($tools['record-transaction-tool'], 'inputSchema.properties.amount.minimum'))->toBe(0.01)

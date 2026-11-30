@@ -15,6 +15,7 @@ class McpUsageLog extends Model
         'user_agent',
         'endpoint',
         'rpc_method',
+        'tool_name',
         'auth_method',
         'oauth_client_id',
         'scopes', 'response_status', 'duration_ms', 'request_id',

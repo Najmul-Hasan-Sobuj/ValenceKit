@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router } from '@inertiajs/vue3';
+import { Head, router, usePoll } from '@inertiajs/vue3';
 import Heading from '@/components/Heading.vue';
 import { decodePaginationLabel } from '@/lib/decodePaginationLabel';
 import {
@@ -59,6 +59,8 @@ const props = defineProps<{
             ip_address: string;
             user_agent: string;
             endpoint: string;
+            rpc_method: string | null;
+            tool_name: string | null;
             response_status: number | null;
             duration_ms: number | null;
             request_id: string | null;
@@ -129,6 +131,8 @@ const chartOptions = {
 const formattedLogs = computed(() => {
     return props.logs.data;
 });
+
+usePoll(15000, { only: ['logs', 'stats', 'activityChart'] });
 
 function initDateRange(): DateRange | undefined {
     if (!props.filters?.from || !props.filters?.to) return undefined;
@@ -319,9 +323,12 @@ defineOptions({
                 <Input
                     v-model="search"
                     class="bg-background pl-9"
-                    placeholder="Search IP, endpoint, token, or user..."
+                    placeholder="Search tool, method, IP, user or request ID..."
                 />
             </div>
+            <p class="text-xs text-muted-foreground">
+                Repeated activity is shown once, with the latest request time.
+            </p>
         </div>
 
         <div class="overflow-hidden rounded-xl border bg-card shadow-sm">
@@ -329,10 +336,10 @@ defineOptions({
                 <TableHeader>
                     <TableRow>
                         <TableHead class="pl-4">User / Token</TableHead>
-                        <TableHead>Endpoint</TableHead>
+                        <TableHead>Method / Tool</TableHead>
                         <TableHead>Result</TableHead
                         ><TableHead>IP Address</TableHead>
-                        <TableHead>Time</TableHead>
+                        <TableHead>Last seen</TableHead>
                     </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -401,15 +408,24 @@ defineOptions({
                                 </div>
                             </div>
                         </TableCell>
-                        <TableCell>
-                            <Badge
-                                variant="secondary"
-                                class="font-mono text-xs"
-                                >{{ log.endpoint }}</Badge
+                        <TableCell class="min-w-48 align-top whitespace-normal">
+                            <p class="font-mono text-xs font-medium">
+                                {{ log.rpc_method ?? 'Not recorded' }}
+                            </p>
+                            <p
+                                v-if="log.tool_name"
+                                class="mt-1 font-mono text-xs break-words text-primary"
                             >
+                                {{ log.tool_name }}
+                            </p>
+                            <p
+                                class="mt-1 font-mono text-xs break-all text-muted-foreground"
+                            >
+                                {{ log.endpoint }}
+                            </p>
                         </TableCell>
-                        <TableCell
-                            ><div class="space-y-1">
+                        <TableCell class="min-w-52 align-top whitespace-normal">
+                            <div class="space-y-1">
                                 <Badge
                                     :variant="
                                         log.response_status &&
@@ -428,7 +444,7 @@ defineOptions({
                                 </p>
                                 <p
                                     v-if="log.request_id"
-                                    class="max-w-40 truncate font-mono text-[10px] text-muted-foreground"
+                                    class="max-w-64 font-mono text-[11px] leading-4 break-all text-muted-foreground select-all"
                                     :title="log.request_id"
                                 >
                                     {{ log.request_id }}
@@ -466,7 +482,7 @@ defineOptions({
         >
             <p class="text-muted-foreground">
                 Showing {{ logs.from || 0 }} to {{ logs.to || 0 }} of
-                {{ logs.total || 0 }} requests
+                {{ logs.total || 0 }} activities
             </p>
             <div class="flex items-center gap-1">
                 <Button

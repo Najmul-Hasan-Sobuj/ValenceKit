@@ -49,12 +49,18 @@ class McpSettingsController extends Controller
             ];
         });
 
+        $tokens = $admin->tokens()->where('revoked', false)
+            ->where('expires_at', '>', now())
+            ->where(fn ($query) => $query->whereJsonContains('scopes', 'mcp:use')->orWhereJsonContains('scopes', 'mcp:access'))
+            ->latest('created_at')->get();
+
         return Inertia::render('admin/settings/Mcp', [
-            'tokens' => $admin->tokens()->where('revoked', false)->orderBy('created_at', 'desc')->get()->map(fn ($token) => [
+            'tokens' => $tokens->map(fn ($token) => [
                 'id' => (string) $token->id,
                 'name' => $token->name,
                 'last_used_at' => $token->updated_at?->toIso8601String(),
                 'created_at' => $token->created_at?->toIso8601String(),
+                'expires_at' => $token->expires_at?->toIso8601String(),
             ]),
             'serverUrl' => url('/mcp/valencekit'),
             'oauthDiscoveryUrl' => url('/.well-known/oauth-protected-resource/mcp/valencekit'),
@@ -63,7 +69,7 @@ class McpSettingsController extends Controller
             'stats' => [
                 'totalRequests' => McpUsageLog::count(),
                 'uniqueClients' => McpUsageLog::distinct('ip_address')->count('ip_address'),
-                'activeTokensCount' => $admin->tokens()->where('revoked', false)->count(),
+                'activeTokensCount' => $tokens->count(),
             ],
             'mcpTools' => McpTool::orderBy('name')->get(),
         ]);
@@ -91,10 +97,12 @@ class McpSettingsController extends Controller
             actor: $admin,
         );
 
-        return back()->with('flash', [
-            'token' => $tokenResult->accessToken,
-            'message' => 'Token created successfully. Please copy it now, you won\'t be able to see it again.',
+        Inertia::flash([
+            'mcpToken' => $tokenResult->accessToken,
+            'mcpTokenMessage' => 'Token created successfully. Copy it now; it is shown only once.',
         ]);
+
+        return back();
     }
 
     /**
@@ -106,7 +114,9 @@ class McpSettingsController extends Controller
 
         $admin = $request->user('admin');
 
-        $token = $admin->tokens()->where('id', $tokenId)->firstOrFail();
+        $token = $admin->tokens()->where('id', $tokenId)
+            ->where(fn ($query) => $query->whereJsonContains('scopes', 'mcp:use')->orWhereJsonContains('scopes', 'mcp:access'))
+            ->firstOrFail();
         $tokenName = $token->name;
         $token->revoke();
         $token->delete();

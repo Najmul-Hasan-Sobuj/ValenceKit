@@ -33,12 +33,23 @@ class McpUsageController extends Controller
                 $sub->where('ip_address', 'like', "%{$search}%")
                     ->orWhere('endpoint', 'like', "%{$search}%")
                     ->orWhere('token_used', 'like', "%{$search}%")
+                    ->orWhere('rpc_method', 'like', "%{$search}%")
+                    ->orWhere('tool_name', 'like', "%{$search}%")
+                    ->orWhere('request_id', 'like', "%{$search}%")
                     ->orWhereHas('user', fn ($u) => $u->where('name', 'like', "%{$search}%")->orWhere('email', 'like', "%{$search}%"))
                     ->orWhereHas('admin', fn ($a) => $a->where('name', 'like', "%{$search}%")->orWhere('email', 'like', "%{$search}%"));
             });
         });
 
-        $logs = (clone $query)
+        $latestIds = (clone $query)
+            ->selectRaw('MAX(id)')
+            ->groupBy([
+                'admin_id', 'user_id', 'token_used', 'rpc_method', 'tool_name',
+                'endpoint', 'response_status', 'ip_address',
+            ]);
+
+        $logs = McpUsageLog::with(['user', 'admin'])
+            ->whereIn('id', $latestIds)
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->paginate(20)
@@ -60,7 +71,7 @@ class McpUsageController extends Controller
         };
 
         if ($isMonthly) {
-            $monthlyCounts = McpUsageLog::whereBetween('created_at', [$startDate, $endDate])
+            $monthlyCounts = (clone $query)
                 ->selectRaw("{$monthExpr} as month_key, COUNT(*) as count")
                 ->groupByRaw($monthExpr)
                 ->pluck('count', 'month_key');
@@ -78,7 +89,7 @@ class McpUsageController extends Controller
                 $current = $current->addMonth();
             }
         } else {
-            $dailyCounts = McpUsageLog::whereBetween('created_at', [$startDate, $endDate])
+            $dailyCounts = (clone $query)
                 ->selectRaw("{$dateExpr} as log_date, COUNT(*) as count")
                 ->groupByRaw($dateExpr)
                 ->pluck('count', 'log_date');
@@ -104,7 +115,7 @@ class McpUsageController extends Controller
             'stats' => [
                 'totalRequests' => (clone $query)->count(),
                 'uniqueClients' => (clone $query)->distinct('ip_address')->count('ip_address'),
-                'todayRequests' => McpUsageLog::whereDate('created_at', now()->toDateString())->count(),
+                'todayRequests' => (clone $query)->whereDate('created_at', now()->toDateString())->count(),
             ],
             'filters' => [
                 'from' => $startDate->toDateString(),
