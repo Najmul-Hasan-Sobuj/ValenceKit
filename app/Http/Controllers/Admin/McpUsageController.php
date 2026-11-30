@@ -25,7 +25,7 @@ class McpUsageController extends Controller
             [$startDate, $endDate] = [$endDate->startOfDay(), $startDate->endOfDay()];
         }
 
-        $query = McpUsageLog::with(['user', 'admin'])->whereBetween('created_at', [$startDate, $endDate]);
+        $query = McpUsageLog::query()->whereBetween('created_at', [$startDate, $endDate]);
 
         $query->when($request->filled('search'), function ($q) use ($request) {
             $search = $request->input('search');
@@ -45,7 +45,7 @@ class McpUsageController extends Controller
             ->selectRaw('MAX(id)')
             ->groupBy([
                 'admin_id', 'user_id', 'token_used', 'rpc_method', 'tool_name',
-                'endpoint', 'response_status', 'ip_address',
+                'endpoint', 'response_status', 'mcp_is_error', 'ip_address',
             ]);
 
         $logs = McpUsageLog::with(['user', 'admin'])

@@ -4,6 +4,7 @@ use App\Models\Admin;
 use App\Models\Lead;
 use App\Models\Module;
 use App\Models\User;
+use App\Services\LeadService;
 use Database\Seeders\RoleAndPermissionSeeder;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -174,4 +175,22 @@ it('blocks new lead entry points while the module is disabled', function () {
     $this->actingAs($this->admin, 'admin')->post(route('admin.leads.store'), ['name' => 'Blocked'])->assertNotFound();
     $this->post(route('admin.leads.bulk-destroy'), ['ids' => [1]])->assertNotFound();
     $this->assertDatabaseCount('leads', 0);
+});
+
+it('saves contact changes without reverting a stage changed after the form was opened', function () {
+    $this->admin->givePermissionTo('leads.manage');
+    $lead = Lead::factory()->create(['name' => 'Original contact', 'stage' => 'new']);
+    app(LeadService::class)->update($lead, ['stage' => 'won'], $this->admin);
+    $this->actingAs($this->admin, 'admin')->patch(route('admin.leads.update', $lead), [
+        'name' => 'Edited contact', 'email' => 'edited@example.test',
+    ])->assertRedirect()->assertSessionHasNoErrors();
+    $this->assertDatabaseHas('leads', ['id' => $lead->id, 'name' => 'Edited contact', 'stage' => 'won', 'email' => 'edited@example.test']);
+});
+
+it('rejects empty updates while preserving the existing workflow form', function () {
+    $this->admin->givePermissionTo('leads.manage');
+    $lead = Lead::factory()->create();
+    $this->actingAs($this->admin, 'admin')->patch(route('admin.leads.update', $lead), [])->assertSessionHasErrors('name');
+    $this->patch(route('admin.leads.update', $lead), ['stage' => 'contacted'])->assertRedirect()->assertSessionHasNoErrors();
+    $this->assertDatabaseHas('leads', ['id' => $lead->id, 'stage' => 'contacted']);
 });

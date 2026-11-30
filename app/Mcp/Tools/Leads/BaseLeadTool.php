@@ -16,7 +16,6 @@ abstract class BaseLeadTool extends BaseDbTool
         $admin = $request->user('mcp');
 
         return $admin instanceof Admin
-            && Module::enabled('leads')
             && parent::allows($request, $scope)
             && ! $admin->getAttribute('must_change_password')
             && $admin->is_active

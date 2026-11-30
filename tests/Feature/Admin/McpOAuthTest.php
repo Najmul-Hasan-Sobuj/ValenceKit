@@ -202,3 +202,14 @@ it('does not expose categories from disabled modules through MCP', function (str
 
     expect((string) $response->content())->toContain('module is disabled');
 })->with(['categories', 'finance']);
+
+it('marks an invalid finance category as an MCP error instead of successful text', function () {
+    $admin = Admin::factory()->create();
+    $admin->givePermissionTo('finance.create');
+    Passport::actingAs($admin, ['mcp:use'], 'mcp');
+    $response = (new RecordTransactionTool)->handle(new McpRequest([
+        'type' => 'income', 'amount' => 10, 'description' => 'Rejected transaction', 'category' => 'unknown_audit_category',
+    ]));
+    expect($response->isError())->toBeTrue();
+    $this->assertDatabaseMissing('finance_transactions', ['description' => 'Rejected transaction']);
+});

@@ -241,3 +241,15 @@ it('chooses the latest matching activity within the selected date range', functi
     $this->actingAs($this->superAdmin, 'admin')->get(route('admin.mcp.usage.index', ['from' => now()->subDay()->toDateString(), 'to' => now()->subDay()->toDateString()]))->assertOk()
         ->assertInertia(fn ($page) => $page->has('logs.data', 1)->where('logs.data.0.id', $yesterday->id)->where('stats.totalRequests', 1));
 });
+
+it('keeps successful failed and unrecorded MCP outcomes separate even when HTTP status matches', function () {
+    $base = ['token_used' => 'passport_token', 'rpc_method' => 'tools/call', 'tool_name' => 'create-lead', 'endpoint' => '/mcp/valencekit', 'response_status' => 200, 'ip_address' => '127.0.0.1'];
+    McpUsageLog::create([...$base, 'mcp_is_error' => false]);
+    McpUsageLog::create([...$base, 'mcp_is_error' => true]);
+    McpUsageLog::create([...$base, 'mcp_is_error' => true]);
+    McpUsageLog::create($base);
+    $response = $this->actingAs($this->superAdmin, 'admin')->get(route('admin.mcp.usage.index'))->assertOk()
+        ->assertInertia(fn ($page) => $page->has('logs.data', 3)->where('logs.total', 3)->where('stats.totalRequests', 4));
+    $outcomes = collect($response->viewData('page')['props']['logs']['data'])->pluck('mcp_is_error')->all();
+    expect($outcomes)->toContain(true, false, null);
+});

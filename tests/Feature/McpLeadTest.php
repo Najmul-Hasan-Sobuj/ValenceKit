@@ -12,6 +12,7 @@ use App\Models\McpTool;
 use App\Models\McpUsageLog;
 use App\Models\Module;
 use App\Notifications\AdminNotification;
+use App\Services\AuditLogService;
 use App\Services\McpToolSyncService;
 use Database\Seeders\RoleAndPermissionSeeder;
 use Illuminate\Http\Request;
@@ -256,4 +257,49 @@ it('records the tool name without storing its arguments in usage logs', function
     $this->assertDatabaseHas('mcp_usage_logs', ['rpc_method' => 'tools/call', 'tool_name' => 'create-lead', 'endpoint' => '/mcp/valencekit', 'admin_id' => $this->admin->id]);
     $log = McpUsageLog::where('tool_name', 'create-lead')->firstOrFail();
     expect(json_encode($log->toArray()))->not->toContain('private@example.test');
+});
+
+it('isolates create retry keys between admins without granting access to another admins lead', function () {
+    $requestId = (string) Str::uuid();
+    $first = leadToolData(callLeadTool('create-lead', ['name' => 'First admin lead', 'email' => 'first@example.test', 'request_id' => $requestId]));
+    $other = Admin::factory()->create(['must_change_password' => false]);
+    $other->givePermissionTo('leads.create');
+    $otherToken = $other->createToken('Create only', ['mcp:use'])->accessToken;
+    $second = leadToolData(callLeadTool('create-lead', ['name' => 'Second admin lead', 'request_id' => $requestId], $otherToken));
+    expect($other->can('leads.view'))->toBeFalse();
+    expect($second['created'])->toBeTrue()->and($second['data']['id'])->not->toBe($first['data']['id'])
+        ->and($second['data']['name'])->toBe('Second admin lead')->and($second['data']['email'])->toBeNull();
+    $this->assertDatabaseCount('leads', 2);
+});
+
+it('rejects changed payloads for an existing create retry key', function () {
+    $requestId = (string) Str::uuid();
+    leadToolData(callLeadTool('create-lead', ['name' => 'Original request', 'request_id' => $requestId]));
+    callLeadTool('create-lead', ['name' => 'Changed request', 'request_id' => $requestId])
+        ->assertOk()->assertJsonPath('result.isError', true);
+    $this->assertDatabaseCount('leads', 1);
+    $this->assertDatabaseHas('leads', ['name' => 'Original request']);
+    $this->assertDatabaseMissing('leads', ['name' => 'Changed request']);
+});
+
+it('retains legacy retry keys only for the admin who created the original lead', function () {
+    $requestId = (string) Str::uuid();
+    $legacy = Lead::factory()->create(['source' => 'manual', 'source_id' => $requestId, 'name' => 'Legacy lead']);
+    app(AuditLogService::class)->created('lead.created', $legacy, actor: $this->admin);
+    $retry = leadToolData(callLeadTool('create-lead', ['name' => 'Legacy lead', 'request_id' => $requestId]));
+    expect($retry['created'])->toBeFalse()->and($retry['data']['id'])->toBe($legacy->id);
+    $other = Admin::factory()->create(['must_change_password' => false]);
+    $other->givePermissionTo('leads.create');
+    $otherToken = $other->createToken('Create only', ['mcp:use'])->accessToken;
+    $created = leadToolData(callLeadTool('create-lead', ['name' => 'Other admin lead', 'request_id' => $requestId], $otherToken));
+    expect($created['created'])->toBeTrue()->and($created['data']['id'])->not->toBe($legacy->id);
+});
+
+it('records MCP success and validation failure separately from HTTP transport status', function () {
+    leadToolData(callLeadTool('create-lead', ['name' => 'Successful request']));
+    $success = McpUsageLog::latest('id')->firstOrFail();
+    expect($success->response_status)->toBe(200)->and($success->mcp_is_error)->toBeFalse();
+    callLeadTool('create-lead', ['name' => 'Invalid request', 'email' => 'invalid'])->assertOk()->assertJsonPath('result.isError', true);
+    $failure = McpUsageLog::latest('id')->firstOrFail();
+    expect($failure->response_status)->toBe(200)->and($failure->mcp_is_error)->toBeTrue();
 });

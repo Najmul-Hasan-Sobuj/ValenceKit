@@ -6,7 +6,6 @@ use App\Models\McpTool;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
-use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tool;
 use ReflectionClass;
@@ -38,7 +37,7 @@ class McpToolSyncService
             }
 
             $name = $this->getToolName($reflection);
-            $description = $this->getToolDescription($reflection);
+            $description = app($className)->description();
 
             $tool = McpTool::firstOrNew(['name' => $name]);
             $tool->fill([
@@ -72,19 +71,6 @@ class McpToolSyncService
 
         // Fallback to class name if no #[Name] attribute
         return $reflection->getShortName();
-    }
-
-    /**
-     * @param  ReflectionClass<Tool>  $reflection
-     */
-    private function getToolDescription(ReflectionClass $reflection): string
-    {
-        $attributes = $reflection->getAttributes(Description::class);
-        if (! empty($attributes)) {
-            return $attributes[0]->newInstance()->value;
-        }
-
-        return '';
     }
 
     private function requiredScope(string $shortName): string

@@ -6,6 +6,5 @@ export function toMinor(value: string | number): number | null {
     const amount = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
     return Number.isSafeInteger(amount) ? amount : null;
 }
-export const fromMinor = (minor: number) => (minor / 100).toFixed(2);
 export const money = (value: number | string | null, currency: string) =>
     `${currency} ${(Number(value ?? 0) / 100).toFixed(2)}`;

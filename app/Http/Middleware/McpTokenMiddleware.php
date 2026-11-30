@@ -51,16 +51,23 @@ class McpTokenMiddleware
         ]);
 
         $status = 500;
+        $mcpIsError = null;
         try {
             $response = $next($request);
             $status = $response->getStatusCode();
+            $body = $response->getContent();
+            if ($request->input('method') === 'tools/call' && is_string($body)) {
+                $payload = json_decode($body, true);
+                $outcome = data_get($payload, 'error') !== null ? true : data_get($payload, 'result.isError');
+                $mcpIsError = is_bool($outcome) ? $outcome : null;
+            }
 
             return $response;
         } catch (\Throwable $exception) {
             $status = $exception instanceof HttpExceptionInterface ? $exception->getStatusCode() : 500;
             throw $exception;
         } finally {
-            $usage->update(['response_status' => $status, 'duration_ms' => (int) ((hrtime(true) - $started) / 1000000), 'request_id' => Context::get('request_id')]);
+            $usage->update(['response_status' => $status, 'mcp_is_error' => $mcpIsError, 'duration_ms' => (int) ((hrtime(true) - $started) / 1000000), 'request_id' => Context::get('request_id')]);
         }
     }
 

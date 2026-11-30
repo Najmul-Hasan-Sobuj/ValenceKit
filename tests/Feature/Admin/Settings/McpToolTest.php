@@ -1,5 +1,6 @@
 <?php
 
+use App\Mcp\Tools\Categories\GetCategoriesForModuleTool;
 use App\Mcp\Tools\Leads\CreateLead;
 use App\Models\Admin;
 use App\Models\McpTool;
@@ -180,4 +181,13 @@ it('preserves registry identity disabled state and settings when tools move into
     expect($legacy->refresh()->class_name)->toBe(CreateLead::class)
         ->and($legacy->is_active)->toBeFalse()->and($legacy->settings)->toBe(['note' => 'Keep existing settings']);
     expect(McpTool::where('name', 'CreateLead')->count())->toBe(1);
+});
+
+it('syncs the package resolved category description and keeps registry switches unchanged', function () {
+    app(McpToolSyncService::class)->sync();
+    $tool = McpTool::where('class_name', GetCategoriesForModuleTool::class)->firstOrFail();
+    $tool->update(['is_active' => false]);
+    app(McpToolSyncService::class)->sync();
+    expect($tool->refresh()->description)->toBe('List all categories for a given module (e.g. finance, product)')
+        ->and($tool->is_active)->toBeFalse();
 });

@@ -62,6 +62,7 @@ const props = defineProps<{
             rpc_method: string | null;
             tool_name: string | null;
             response_status: number | null;
+            mcp_is_error: boolean | null;
             duration_ms: number | null;
             request_id: string | null;
             created_at: string;
@@ -127,10 +128,6 @@ const chartOptions = {
         x: { grid: { display: false } },
     },
 };
-
-const formattedLogs = computed(() => {
-    return props.logs.data;
-});
 
 usePoll(15000, { only: ['logs', 'stats', 'activityChart'] });
 
@@ -343,7 +340,7 @@ defineOptions({
                     </TableRow>
                 </TableHeader>
                 <TableBody>
-                    <TableRow v-for="log in formattedLogs" :key="log.id">
+                    <TableRow v-for="log in props.logs.data" :key="log.id">
                         <TableCell class="pl-4">
                             <div class="flex items-center gap-3">
                                 <div class="relative shrink-0">
@@ -429,12 +426,31 @@ defineOptions({
                                 <Badge
                                     :variant="
                                         log.response_status &&
-                                        log.response_status >= 400
+                                        (log.response_status >= 400 ||
+                                            log.mcp_is_error === true)
                                             ? 'destructive'
                                             : 'secondary'
                                     "
-                                    >{{ log.response_status ?? '—' }}</Badge
+                                    >HTTP
+                                    {{ log.response_status ?? '—' }}</Badge
                                 >
+                                <p
+                                    v-if="log.rpc_method === 'tools/call'"
+                                    class="text-xs"
+                                    :class="
+                                        log.mcp_is_error === true
+                                            ? 'text-destructive'
+                                            : 'text-muted-foreground'
+                                    "
+                                >
+                                    {{
+                                        log.mcp_is_error === true
+                                            ? 'MCP failed'
+                                            : log.mcp_is_error === false
+                                              ? 'MCP succeeded'
+                                              : 'MCP outcome not recorded'
+                                    }}
+                                </p>
                                 <p class="text-xs text-muted-foreground">
                                     {{
                                         log.duration_ms === null
@@ -464,7 +480,7 @@ defineOptions({
                             />
                         </TableCell>
                     </TableRow>
-                    <TableRow v-if="formattedLogs.length === 0">
+                    <TableRow v-if="props.logs.data.length === 0">
                         <TableCell
                             colspan="5"
                             class="h-24 text-center text-muted-foreground"

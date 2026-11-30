@@ -26,7 +26,7 @@ class UpdateLead extends BaseLeadTool
         $data = $request->validate([
             'id' => ['required', 'integer', 'min:1'],
             ...$rules,
-            ...LeadService::workflowRules(partial: true),
+            ...LeadService::workflowRules(),
         ]);
         $lead = Lead::query()->whereKey($data['id'])->first();
         if (! $lead) {

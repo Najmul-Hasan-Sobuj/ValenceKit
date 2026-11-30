@@ -29,7 +29,6 @@ type EditableLead = {
     category: string | null;
     rating: number | null;
     review_count: number | null;
-    stage: string;
     details: { description?: string | null; [key: string]: unknown } | null;
 };
 const props = defineProps<{ open: boolean; lead: EditableLead | null }>();
@@ -45,7 +44,6 @@ const form = useForm({
     rating: '',
     review_count: '',
     details: { description: '' },
-    stage: 'new',
 });
 watch(
     () => props.open,
@@ -62,14 +60,13 @@ watch(
             rating: props.lead?.rating?.toString() ?? '',
             review_count: props.lead?.review_count?.toString() ?? '',
             details: { description: props.lead?.details?.description ?? '' },
-            stage: props.lead?.stage ?? 'new',
         });
         form.reset();
         form.clearErrors();
     },
 );
 function submit(): void {
-    form.transform(({ stage, ...data }) => ({
+    form.transform((data) => ({
         ...data,
         rating: data.rating === '' ? null : Number(data.rating),
         review_count:
@@ -78,7 +75,6 @@ function submit(): void {
             ...props.lead?.details,
             description: data.details.description || null,
         },
-        ...(props.lead ? { stage } : {}),
     }));
     const options = {
         preserveScroll: true,

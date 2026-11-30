@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Admin;
+use App\Models\AuditLog;
 use App\Models\Lead;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -41,11 +42,11 @@ class LeadService
     }
 
     /** @return array<string, array<mixed>> */
-    public static function workflowRules(bool $partial = false): array
+    public static function workflowRules(): array
     {
         return [
             'assigned_to' => ['nullable', 'integer', Rule::exists('admins', 'id')->where('is_active', true)],
-            'stage' => [$partial ? 'sometimes' : 'required', Rule::in(['new', 'contacted', 'qualified', 'won', 'lost'])],
+            'stage' => ['sometimes', Rule::in(['new', 'contacted', 'qualified', 'won', 'lost'])],
             'next_follow_up_at' => ['nullable', 'date'],
         ];
     }
@@ -54,9 +55,20 @@ class LeadService
     public function create(array $data, Admin $actor): Lead
     {
         return DB::transaction(function () use ($data, $actor): Lead {
-            $requestId = $data['request_id'] ?? (string) Str::uuid();
+            $requestId = strtolower($data['request_id'] ?? (string) Str::uuid());
             unset($data['request_id']);
-            $lead = Lead::firstOrCreate(['source' => 'manual', 'source_id' => $requestId], $data);
+            $sourceId = $actor->getKey().':'.$requestId;
+            $legacy = Lead::query()->where('source', 'manual')->where('source_id', $requestId)->first();
+            if ($legacy && AuditLog::query()->where([
+                'action' => 'lead.created', 'actor_type' => $actor->getMorphClass(), 'actor_id' => $actor->getKey(),
+                'subject_type' => $legacy->getMorphClass(), 'subject_id' => $legacy->getKey(),
+            ])->exists()) {
+                $sourceId = $requestId;
+            }
+            $lead = Lead::firstOrCreate(['source' => 'manual', 'source_id' => $sourceId], $data);
+            if (! $lead->wasRecentlyCreated && (clone $lead)->fill($data)->isDirty()) {
+                throw ValidationException::withMessages(['request_id' => 'This request ID has already been used with different lead data.']);
+            }
             if ($lead->wasRecentlyCreated) {
                 $this->audit->created('lead.created', $lead, actor: $actor);
             }
@@ -70,10 +82,7 @@ class LeadService
     {
         return DB::transaction(function () use ($lead, $data, $actor): Lead {
             $lead = Lead::query()->lockForUpdate()->findOrFail($lead->id);
-            $assigneeId = $data['assigned_to'] ?? $lead->assigned_to;
-            if (array_key_exists('assigned_to', $data) && $data['assigned_to'] === null) {
-                $assigneeId = null;
-            }
+            $assigneeId = array_key_exists('assigned_to', $data) ? $data['assigned_to'] : $lead->assigned_to;
             $assignee = $assigneeId ? Admin::query()->whereKey($assigneeId)->first() : null;
             if (array_key_exists('assigned_to', $data) && $assigneeId && (! $assignee || ! $assignee->is_active || ! $assignee->can('leads.view'))) {
                 throw ValidationException::withMessages(['assigned_to' => 'Choose an active account with leads access.']);

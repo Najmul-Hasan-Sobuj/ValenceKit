@@ -16,6 +16,7 @@ class McpUsageLog extends Model
         'endpoint',
         'rpc_method',
         'tool_name',
+        'mcp_is_error',
         'auth_method',
         'oauth_client_id',
         'scopes', 'response_status', 'duration_ms', 'request_id',
@@ -41,6 +42,7 @@ class McpUsageLog extends Model
     {
         return [
             'scopes' => 'array',
+            'mcp_is_error' => 'boolean',
         ];
     }
 }

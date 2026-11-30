@@ -16,7 +16,7 @@ class UpdateLeadRequest extends FormRequest
     public function rules(): array
     {
         $rules = LeadService::contactRules();
-        $rules['name'] = ['sometimes', 'required', 'string', 'max:255'];
+        $rules['name'] = ['required_without:stage', 'string', 'max:255'];
 
         return [...$rules, ...LeadService::workflowRules()];
     }

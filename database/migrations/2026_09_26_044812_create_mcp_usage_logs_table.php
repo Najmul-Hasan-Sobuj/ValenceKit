@@ -27,6 +27,7 @@ return new class extends Migration
             $table->string('oauth_client_id')->nullable();
             $table->json('scopes')->nullable();
             $table->unsignedSmallInteger('response_status')->nullable();
+            $table->boolean('mcp_is_error')->nullable();
             $table->unsignedInteger('duration_ms')->nullable();
             $table->uuid('request_id')->nullable()->index();
             $table->timestamps();

@@ -44,7 +44,7 @@ class RecordTransactionTool extends BaseDbTool
         $admin = rescue(static fn () => $request->user('mcp'), null, false);
 
         if (! $admin instanceof Admin) {
-            return Response::text('Error: Recording transactions requires an admin MCP token.');
+            return Response::error('Recording transactions requires an admin MCP token.');
         }
 
         if (empty($categoryKey)) {
@@ -56,7 +56,7 @@ class RecordTransactionTool extends BaseDbTool
 
         $category = $financeService->findActiveCategory($categoryKey, $type);
         if (! $category) {
-            return Response::text("Error: Active {$type} category not found for '{$categoryKey}'.");
+            return Response::error("Active {$type} category not found for '{$categoryKey}'.");
         }
 
         $transaction = DB::transaction(function () use ($financeService, $type, $amount, $description, $categoryKey, $paymentMethod, $admin) {
