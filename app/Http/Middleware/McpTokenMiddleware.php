@@ -24,7 +24,7 @@ class McpTokenMiddleware
         $actor = rescue(static fn () => auth('mcp')->user(), null, false);
         $token = $actor?->currentAccessToken();
 
-        if (! $actor instanceof Admin || ! $actor->is_active || ! $token || (($token instanceof AccessToken || $token instanceof Token) && $token->expires_at?->isPast()) || (! $token->can('mcp:use') && ! $token->can('mcp:access'))) {
+        if (! $actor instanceof Admin || ! $actor->is_active || $actor->getAttribute('must_change_password') || ! $token || (($token instanceof AccessToken || $token instanceof Token) && $token->expires_at?->isPast()) || (! $token->can('mcp:use') && ! $token->can('mcp:access'))) {
             abort(401, 'Unauthorized MCP Access');
         }
 

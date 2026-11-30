@@ -13,13 +13,7 @@ abstract class BaseLeadTool extends BaseDbTool
 {
     protected function allows(Request $request, string $scope): bool
     {
-        $admin = $request->user('mcp');
-
-        return $admin instanceof Admin
-            && parent::allows($request, $scope)
-            && ! $admin->getAttribute('must_change_password')
-            && $admin->is_active
-            && $this->shouldRegister();
+        return parent::allows($request, $scope) && $this->shouldRegister();
     }
 
     public function shouldRegister(): bool

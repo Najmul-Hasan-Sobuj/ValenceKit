@@ -15,6 +15,8 @@ class McpUsageController extends Controller
     {
         abort_unless($request->user('admin')->can('settings.mcp.usage.view'), 403);
 
+        $search = $request->validate(['search' => ['nullable', 'string', 'max:255']])['search'] ?? null;
+
         $from = rescue(fn () => $request->filled('from') ? $request->date('from')->startOfDay() : null, null, false);
         $to = rescue(fn () => $request->filled('to') ? $request->date('to')->endOfDay() : null, null, false);
 
@@ -27,8 +29,7 @@ class McpUsageController extends Controller
 
         $query = McpUsageLog::query()->whereBetween('created_at', [$startDate, $endDate]);
 
-        $query->when($request->filled('search'), function ($q) use ($request) {
-            $search = $request->input('search');
+        $query->when($search !== null && $search !== '', function ($q) use ($search) {
             $q->where(function ($sub) use ($search) {
                 $sub->where('ip_address', 'like', "%{$search}%")
                     ->orWhere('endpoint', 'like', "%{$search}%")
@@ -120,7 +121,7 @@ class McpUsageController extends Controller
             'filters' => [
                 'from' => $startDate->toDateString(),
                 'to' => $endDate->toDateString(),
-                'search' => $request->input('search'),
+                'search' => $search,
             ],
         ]);
     }

@@ -253,3 +253,12 @@ it('keeps successful failed and unrecorded MCP outcomes separate even when HTTP 
     $outcomes = collect($response->viewData('page')['props']['logs']['data'])->pluck('mcp_is_error')->all();
     expect($outcomes)->toContain(true, false, null);
 });
+
+it('rejects invalid usage search values with validation errors', function (mixed $search) {
+    $this->actingAs($this->superAdmin, 'admin')
+        ->getJson(route('admin.mcp.usage.index', ['search' => $search]))
+        ->assertUnprocessable()->assertJsonValidationErrors('search');
+})->with([
+    'array' => [['value']],
+    'oversized string' => [str_repeat('a', 256)],
+]);

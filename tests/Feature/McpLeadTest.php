@@ -205,7 +205,7 @@ it('does not accept revoked MCP tokens or lead import tokens', function () {
 
 it('rejects agents whose admin must change their password', function () {
     $this->admin->update(['must_change_password' => true]);
-    callLeadTool('create-lead', ['name' => 'Blocked'])->assertOk()->assertJsonPath('result.isError', true);
+    callLeadTool('create-lead', ['name' => 'Blocked'])->assertUnauthorized();
     $this->assertDatabaseCount('leads', 0);
 });
 
@@ -302,4 +302,58 @@ it('records MCP success and validation failure separately from HTTP transport st
     callLeadTool('create-lead', ['name' => 'Invalid request', 'email' => 'invalid'])->assertOk()->assertJsonPath('result.isError', true);
     $failure = McpUsageLog::latest('id')->firstOrFail();
     expect($failure->response_status)->toBe(200)->and($failure->mcp_is_error)->toBeTrue();
+});
+
+it('accepts a create retry with reordered object keys without undoing later edits', function () {
+    $data = [
+        'name' => 'Original name', 'request_id' => (string) Str::uuid(),
+        'details' => ['latitude' => 23.8, 'longitude' => 90.4, 'socials' => [
+            'facebook' => 'https://facebook.com/example', 'instagram' => 'https://instagram.com/example',
+        ]],
+    ];
+    $created = leadToolData(callLeadTool('create-lead', $data));
+    leadToolData(callLeadTool('update-lead', ['id' => $created['data']['id'], 'name' => 'Edited name']));
+    $data['details'] = ['socials' => [
+        'instagram' => 'https://instagram.com/example', 'facebook' => 'https://facebook.com/example',
+    ], 'longitude' => 90.4, 'latitude' => 23.8];
+
+    $retry = leadToolData(callLeadTool('create-lead', $data));
+
+    expect($retry['created'])->toBeFalse()->and($retry['data']['id'])->toBe($created['data']['id'])
+        ->and($retry['data']['name'])->toBe('Edited name');
+    $this->assertDatabaseCount('leads', 1);
+    expect(AuditLog::where('action', 'lead.created')->count())->toBe(1);
+});
+
+it('rejects create retries that change list order', function () {
+    $data = ['name' => 'Hours', 'request_id' => (string) Str::uuid(), 'details' => ['hours' => ['Monday 9-5', 'Tuesday 10-6']]];
+    leadToolData(callLeadTool('create-lead', $data));
+    $data['details']['hours'] = ['Tuesday 10-6', 'Monday 9-5'];
+
+    callLeadTool('create-lead', $data)->assertOk()->assertJsonPath('result.isError', true);
+
+    expect(Lead::firstOrFail()->details['hours'])->toBe(['Monday 9-5', 'Tuesday 10-6']);
+    $this->assertDatabaseCount('leads', 1);
+});
+
+it('rejects retries when the original creation snapshot is unavailable', function () {
+    $requestId = (string) Str::uuid();
+    Lead::factory()->create(['source' => 'manual', 'source_id' => $this->admin->id.':'.$requestId, 'name' => 'Existing lead']);
+
+    callLeadTool('create-lead', ['name' => 'Existing lead', 'request_id' => $requestId])
+        ->assertOk()->assertJsonPath('result.isError', true);
+
+    $this->assertDatabaseCount('leads', 1);
+});
+
+it('blocks finance writes at the MCP endpoint until the password change is complete', function () {
+    $this->admin->update(['must_change_password' => true]);
+    $data = ['type' => 'income', 'amount' => 100, 'description' => 'Password guard', 'category' => 'client_retainer'];
+
+    callLeadTool('record-transaction-tool', $data)->assertUnauthorized();
+    $this->assertDatabaseMissing('finance_transactions', ['description' => 'Password guard']);
+
+    $this->admin->update(['must_change_password' => false]);
+    callLeadTool('record-transaction-tool', $data)->assertOk()->assertJsonPath('result.isError', false);
+    $this->assertDatabaseHas('finance_transactions', ['description' => 'Password guard']);
 });

@@ -213,3 +213,19 @@ it('marks an invalid finance category as an MCP error instead of successful text
     expect($response->isError())->toBeTrue();
     $this->assertDatabaseMissing('finance_transactions', ['description' => 'Rejected transaction']);
 });
+
+it('denies direct MCP tools for accounts awaiting password change or deactivated accounts', function (array $attributes) {
+    $admin = Admin::factory()->create($attributes);
+    $admin->assignRole('Super Admin');
+    Passport::actingAs($admin, ['mcp:use'], 'mcp');
+
+    $response = (new RecordTransactionTool)->handle(new McpRequest([
+        'type' => 'income', 'amount' => 100, 'description' => 'Blocked direct call', 'category' => 'client_retainer',
+    ]));
+
+    expect((string) $response->content())->toContain('required scope');
+    $this->assertDatabaseMissing('finance_transactions', ['description' => 'Blocked direct call']);
+})->with([
+    'password change required' => [['must_change_password' => true, 'is_active' => true]],
+    'deactivated account' => [['must_change_password' => false, 'is_active' => false]],
+]);

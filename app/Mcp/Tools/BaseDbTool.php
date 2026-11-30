@@ -23,7 +23,7 @@ abstract class BaseDbTool extends Tool
 
         $admin = rescue(static fn () => $request->user('mcp'), null, false);
 
-        if (! $admin instanceof Admin) {
+        if (! $admin instanceof Admin || ! $admin->is_active || $admin->getAttribute('must_change_password')) {
             return false;
         }
 

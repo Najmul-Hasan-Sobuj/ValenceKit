@@ -66,8 +66,15 @@ class LeadService
                 $sourceId = $requestId;
             }
             $lead = Lead::firstOrCreate(['source' => 'manual', 'source_id' => $sourceId], $data);
-            if (! $lead->wasRecentlyCreated && (clone $lead)->fill($data)->isDirty()) {
-                throw ValidationException::withMessages(['request_id' => 'This request ID has already been used with different lead data.']);
+            if (! $lead->wasRecentlyCreated) {
+                $original = AuditLog::query()->where([
+                    'action' => 'lead.created', 'actor_type' => $actor->getMorphClass(), 'actor_id' => $actor->getKey(),
+                    'subject_type' => $lead->getMorphClass(), 'subject_id' => $lead->getKey(),
+                ])->oldest('id')->first()?->after_values;
+                $snapshot = (new Lead)->forceFill($this->normalizeKeys($original ?? []))->syncOriginal();
+                if ($original === null || $snapshot->fill($this->normalizeKeys($data))->isDirty()) {
+                    throw ValidationException::withMessages(['request_id' => 'This request ID has already been used with different lead data.']);
+                }
             }
             if ($lead->wasRecentlyCreated) {
                 $this->audit->created('lead.created', $lead, actor: $actor);
@@ -75,6 +82,26 @@ class LeadService
 
             return $lead;
         });
+    }
+
+    /**
+     * @template TKey of array-key
+     *
+     * @param  array<TKey, mixed>  $values
+     * @return array<TKey, mixed>
+     */
+    private function normalizeKeys(array $values): array
+    {
+        foreach ($values as &$value) {
+            if (is_array($value)) {
+                $value = $this->normalizeKeys($value);
+            }
+        }
+        if (! array_is_list($values)) {
+            ksort($values);
+        }
+
+        return $values;
     }
 
     /** @param array<string, mixed> $data */
