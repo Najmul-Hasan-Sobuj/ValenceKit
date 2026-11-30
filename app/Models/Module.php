@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Config;
 
 #[Fillable(['key', 'enabled'])]
 class Module extends Model
@@ -15,7 +16,7 @@ class Module extends Model
     {
         $states = static::query()->pluck('enabled', 'key');
 
-        return collect(config('modules', []))
+        return Config::collection('modules', [])
             ->map(fn (array $module, string $key): array => [
                 'key' => $key,
                 'name' => $module['name'],
