@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use App\Notifications\BusinessMailNotification;
-use App\Notifications\ProposalStatusNotification;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Notifications\Notification;
@@ -32,7 +31,6 @@ class MailDelivery extends Model
         }
 
         return match ($data['type'] ?? null) {
-            'proposal' => new ProposalStatusNotification($data['number'], $data['message'], $data['url']),
             'business' => new BusinessMailNotification($data['title'], $data['message']),
             default => throw new \RuntimeException('Unknown delivery message.'),
         };

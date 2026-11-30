@@ -6,7 +6,6 @@ use App\Models\ContactMessage;
 use App\Models\Employee;
 use App\Models\McpUsageLog;
 use App\Models\Module;
-use App\Models\Proposal;
 use Database\Seeders\RoleAndPermissionSeeder;
 use DriveSnap\Models\Backup;
 use Illuminate\Support\Facades\Storage;
@@ -65,12 +64,12 @@ it('protects read receipts from unauthorized admins and unrelated reply ids', fu
 it('hides operational widgets when modules are disabled', function () {
     $admin = Admin::factory()->create();
     $admin->assignRole('Super Admin');
-    foreach (['contact', 'proposals', 'people', 'backups', 'mcp'] as $module) {
+    foreach (['contact', 'people', 'backups', 'mcp'] as $module) {
         Module::create(['key' => $module, 'enabled' => false]);
     }
     $this->actingAs($admin, 'admin')->get(route('admin.dashboard'))->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->where('contacts', null)->missing('proposals')->missing('people')
+            ->where('contacts', null)->missing('people')
             ->where('backupOverview', null)->where('mcpStats', null));
 });
 
@@ -106,16 +105,11 @@ it('shows backup storage badges without exposing private paths or drive ids', fu
         ->assertInertia(fn (Assert $page) => $page->where('backupOverview.latest.location', null));
 });
 
-it('does not load removed proposal and finance lookup data', function () {
+it('does not load removed finance lookup data', function () {
     $admin = Admin::factory()->create();
-    $admin->givePermissionTo('proposals.view');
-    Proposal::factory()->create(['status' => 'sent']);
-    Proposal::factory()->create(['status' => 'sent', 'valid_until' => today()->subDay()]);
-    Proposal::factory()->create(['status' => 'draft']);
 
     $this->actingAs($admin, 'admin')->get(route('admin.dashboard'))->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->missing('proposals')
             ->missing('financeCategories')
             ->missing('paymentMethods')
             ->where('contacts', null)

@@ -4,9 +4,7 @@ namespace App\Services;
 
 use App\Jobs\DeliverMail;
 use App\Models\MailDelivery;
-use App\Models\Proposal;
 use App\Notifications\BusinessMailNotification;
-use App\Notifications\ProposalStatusNotification;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Facades\DB;
@@ -27,11 +25,9 @@ class MailDeliveryService
                 'email' => $recipient instanceof Model ? $recipient->getAttribute('email') : $recipient,
                 'action' => $action, 'permission' => $permission,
                 'notification' => match (true) {
-                    $notification instanceof ProposalStatusNotification => ['type' => 'proposal', 'number' => $notification->number, 'message' => $notification->message, 'url' => $notification->documentUrl],
                     $notification instanceof BusinessMailNotification => ['type' => 'business', 'title' => $notification->title, 'message' => $notification->message],
                     default => throw new \InvalidArgumentException('Unsupported delivery message.'),
                 },
-                'fingerprint' => $subject instanceof Proposal ? $subject->fresh()->approvalFingerprint() : null,
             ];
             $delivery = $deduplicationKey === null
                 ? MailDelivery::create($attributes)

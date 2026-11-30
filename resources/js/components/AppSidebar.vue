@@ -15,7 +15,6 @@ import {
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
-import { index as clientDocuments } from '@/routes/client/proposals';
 import type { NavItem } from '@/types';
 
 const mainNavItems: NavItem[] = [
@@ -23,11 +22,6 @@ const mainNavItems: NavItem[] = [
         title: 'Dashboard',
         href: dashboard(),
         icon: LayoutGrid,
-    },
-    {
-        title: 'My documents',
-        href: clientDocuments(),
-        icon: BookOpen,
     },
 ];
 

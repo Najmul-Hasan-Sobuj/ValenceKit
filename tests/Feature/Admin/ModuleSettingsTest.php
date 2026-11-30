@@ -91,7 +91,6 @@ test('disabled module routes return not found even with permission', function (s
     'people and HR' => ['people', 'admin.hr.index'],
     'payroll' => ['people', 'admin.payroll.index'],
     'invoices' => ['billing', 'admin.invoices.index'],
-    'proposals' => ['proposals', 'admin.proposals.index'],
     'finance' => ['finance', 'admin.finance.index'],
     'finance settings' => ['finance', 'admin.finance.settings.edit'],
     'categories' => ['categories', 'admin.categories.index'],
@@ -108,8 +107,8 @@ test('disabled module state is shared separately from the settings page module l
         ->get(route('admin.modules.edit'))
         ->assertInertia(fn (Assert $page) => $page
             ->where('moduleStates.finance', false)
-            ->where('modules.7.key', 'finance')
-            ->where('modules.7.enabled', false)
+            ->where('modules.6.key', 'finance')
+            ->where('modules.6.enabled', false)
         );
 });
 
@@ -146,10 +145,3 @@ test('disabled modules block external entry points', function (string $module, s
     'lead webhook' => ['leads', '/api/v1/leads/webhook'],
     'public contact' => ['contact', '/contact'],
 ]);
-
-test('disabled proposals block the client portal', function () {
-    Module::create(['key' => 'proposals', 'enabled' => false]);
-
-    $this->actingAs(User::factory()->create(), 'web')
-        ->get(route('client.proposals.index'))->assertNotFound();
-});

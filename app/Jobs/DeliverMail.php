@@ -5,7 +5,6 @@ namespace App\Jobs;
 use App\Models\Admin;
 use App\Models\Invoice;
 use App\Models\MailDelivery;
-use App\Models\Proposal;
 use App\Services\AuditLogService;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -65,17 +64,6 @@ class DeliverMail implements ShouldBeEncrypted, ShouldQueue
         }
         if ($subject instanceof Invoice && $delivery->action === 'invoice.reminder') {
             $valid = $valid && $subject->status === 'issued' && (int) $subject->payments()->sum('amount_minor') < $subject->amount_minor;
-        }
-        if ($subject instanceof Proposal) {
-            $valid = $valid && hash_equals($delivery->fingerprint ?? '', $subject->approvalFingerprint());
-            if (! $recipient instanceof Admin) {
-                $valid = $valid && ($subject->owner_claimed_at
-                    ? $subject->client_user_id === $delivery->recipient_id
-                    : mb_strtolower($subject->client_email) === mb_strtolower($delivery->email));
-            }
-            if ($delivery->action === 'proposal.reminder_sent') {
-                $valid = $valid && $subject->displayStatus() === 'sent';
-            }
         }
         if (! $valid) {
             $delivery->update(['status' => 'cancelled', 'error_code' => 'recipient_or_document_changed']);

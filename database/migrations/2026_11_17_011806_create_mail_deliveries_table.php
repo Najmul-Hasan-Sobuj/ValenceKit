@@ -19,7 +19,6 @@ return new class extends Migration
             $table->string('action', 120);
             $table->string('permission', 120)->nullable();
             $table->string('deduplication_key', 191)->nullable()->unique();
-            $table->string('fingerprint', 64)->nullable();
             $table->string('status', 20)->default('pending');
             $table->unsignedSmallInteger('attempts')->default(0);
             $table->string('error_code', 80)->nullable();

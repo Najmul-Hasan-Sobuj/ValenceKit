@@ -7,7 +7,6 @@ return [
     'contact' => ['name' => 'Contact Inbox', 'description' => 'Website messages, Gmail sync, and replies.'],
     'people' => ['name' => 'People & HR', 'description' => 'Employees, attendance, leave, and payroll.'],
     'billing' => ['name' => 'Invoices', 'description' => 'Invoices, payments, and receipts.'],
-    'proposals' => ['name' => 'Proposals & Contracts', 'description' => 'Proposals, contracts, invitations, and client approvals.'],
     'finance' => ['name' => 'Finance Tracker', 'description' => 'Income, expenses, budgets, and transaction reports.'],
     'categories' => ['name' => 'Categories', 'description' => 'Shared category management for business records.'],
     'mcp' => ['name' => 'MCP & AI Tools', 'description' => 'AI tool configuration, tokens, and usage monitoring.'],

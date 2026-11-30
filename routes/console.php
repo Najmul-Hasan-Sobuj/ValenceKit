@@ -30,7 +30,6 @@ Artisan::command('contact:sync-gmail', function () {
 })->purpose('Sync website contact conversations with Gmail');
 
 Schedule::command('contact:sync-gmail')->everyFiveMinutes()->withoutOverlapping();
-Schedule::command('proposals:remind')->dailyAt('09:00')->timezone('Asia/Dhaka')->withoutOverlapping()->onOneServer();
 
 Schedule::command('finance:run-recurring')->dailyAt('00:10')->timezone('Asia/Dhaka')->withoutOverlapping()->onOneServer();
 Schedule::command('business:remind')->dailyAt('09:15')->timezone('Asia/Dhaka')->withoutOverlapping()->onOneServer();

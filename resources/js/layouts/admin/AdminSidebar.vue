@@ -12,7 +12,6 @@ import {
     Users,
     Wallet,
     FolderOpen,
-    FileSignature,
     CalendarDays,
     CalendarCheck,
     ChartColumn,
@@ -64,7 +63,6 @@ import { index as indexInvoices } from '@/routes/admin/invoices';
 import { index as indexPayroll } from '@/routes/admin/payroll';
 import { index as indexBackups } from '@/routes/drivesnap';
 import { index as indexExports } from '@/routes/admin/exports';
-import { index as indexProposals } from '@/routes/admin/proposals';
 import { index as indexMedia } from '@/routes/admin/media';
 import type { Admin, NavItem } from '@/types';
 
@@ -121,14 +119,6 @@ const mainNavGroups = computed<NavGroup[]>(() => {
 
     if (moduleEnabled('contact') && can('contact.view')) {
         business.push({ title: 'Contact', href: indexContact(), icon: Mail });
-    }
-
-    if (moduleEnabled('proposals') && can('proposals.view')) {
-        business.push({
-            title: 'Proposals',
-            href: indexProposals(),
-            icon: FileSignature,
-        });
     }
 
     if (moduleEnabled('billing') && can('invoices.view')) {
